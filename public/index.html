@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VotePlus PHP (XAMPP)</title>
+  <style>
+    body {
+      font-family: system-ui, Arial, sans-serif;
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      /* lighter gradient over image background so vote.jpg is more visible */
+      background-image: radial-gradient(
+          circle at top left,
+          rgba(79,70,229,0.25) 0,
+          rgba(15,23,42,0.35) 45%,
+          rgba(2,6,23,0.5) 100%
+        ),
+        url('vote.jpg');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+      color: #0f172a;
+      font-size: 16px;
+    }
+    header {
+      padding: 12px 16px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.85);
+      color: #e5e7eb;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.5);
+      backdrop-filter: blur(8px);
+    }
+    main {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+    }
+    .layout {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      gap: 24px;
+    }
+    .row { display: flex; gap: 16px; flex-wrap: wrap; }
+    .col { flex: 1 1 0; min-width: 260px; }
+    input, button, textarea {
+      width: 100%;
+      padding: 12px 14px;
+      margin: 4px 0 10px;
+      border-radius: 6px;
+      border: 1px solid #cbd5f5;
+      box-sizing: border-box;
+      font-size: 15px;
+    }
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: #6366f1;
+      box-shadow: 0 0 0 1px rgba(99,102,241,0.4);
+    }
+    button {
+      background: linear-gradient(to right, #6366f1, #4f46e5);
+      color: #f9fafb;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.2s ease;
+    }
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 15px -3px rgba(15,23,42,0.35);
+    }
+    button:disabled { opacity: 0.6; cursor: default; box-shadow: none; }
+    .card {
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin: 8px 0;
+      background: rgba(248, 250, 252, 0.96);
+      box-shadow: 0 20px 25px -5px rgba(15,23,42,0.35);
+      backdrop-filter: blur(10px);
+    }
+    .card h3 { margin-top: 0; font-size: 22px; }
+    .card h4 { margin-top: 0; font-size: 18px; }
+    .muted { color: #64748b; font-size: 12px; }
+    .pill {
+      display:inline-block;
+      padding:2px 8px;
+      border-radius:999px;
+      font-size:12px;
+      background: rgba(79,70,229,0.1);
+      color:#4f46e5;
+    }
+    #app .card { background: rgba(248, 250, 252, 0.96); }
+  </style>
+</head>
+<body>
+<header>
+  <strong style="letter-spacing:0.08em; text-transform:uppercase; font-size:26px;">ONLINE VOTING SYSTEM</strong>
+  <span class="muted">Secure Online Voting &amp; Polling</span>
+  <span style="margin-left:auto" id="authArea">
+    <span class="muted" id="who"></span>
+    <button id="logoutBtn" style="display:none;">Logout</button>
+  </span>
+</header>
+<main>
+  <div class="layout">
+  <section class="card" id="authSection">
+    <h3>Signup / Login</h3>
+    <div class="row">
+      <div class="col">
+        <h4>Signup</h4>
+        <input id="suEmail" placeholder="Email" />
+        <input id="suUsername" placeholder="Username" />
+        <input id="suPassword" type="password" placeholder="Password (min 6)" />
+        <button id="signupBtn">Create Account</button>
+        <div id="suMsg" class="muted"></div>
+      </div>
+      <div class="col">
+        <h4>Login</h4>
+        <input id="liIdentifier" placeholder="Email or Username" />
+        <input id="liPassword" type="password" placeholder="Password" />
+        <button id="loginBtn">Login</button>
+        <div id="liMsg" class="muted"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="app" style="display:none;">
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <h3>Create Poll</h3>
+          <input id="pollTitle" placeholder="Poll title" />
+          <textarea id="pollDesc" placeholder="Description (optional)"></textarea>
+          <div id="optionsArea"></div>
+          <button id="addOptionBtn">Add option</button>
+          <button id="createPollBtn">Create</button>
+          <div id="createMsg" class="muted"></div>
+        </div>
+        <div class="card">
+          <h3>All Polls</h3>
+          <div id="allPolls"></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <h3>Live Results</h3>
+          <div id="results"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  </div>
+</main>
+<script>
+  const API = '../api'; // same-origin relative path
+  const state = { token: localStorage.getItem('token') || '', user: null };
+
+  const el = (id) => document.getElementById(id);
+  const who = el('who');
+  const logoutBtn = el('logoutBtn');
+  const authSection = el('authSection');
+  const app = el('app');
+
+  function setAuthUI() {
+    if (state.token && state.user) {
+      authSection.style.display = 'none';
+      app.style.display = 'block';
+      who.textContent = state.user.email + ' / ' + state.user.username;
+      logoutBtn.style.display = 'inline-block';
+      loadPolls();
+    } else {
+      authSection.style.display = 'block';
+      app.style.display = 'none';
+      who.textContent = '';
+      logoutBtn.style.display = 'none';
+    }
+  }
+
+  logoutBtn.addEventListener('click', () => {
+    state.token = '';
+    state.user = null;
+    localStorage.removeItem('token');
+    setAuthUI();
+  });
+
+  // Signup
+  el('signupBtn').addEventListener('click', async () => {
+    const body = {
+      email: el('suEmail').value.trim(),
+      username: el('suUsername').value.trim(),
+      password: el('suPassword').value
+    };
+    el('suMsg').textContent = '';
+    const res = await fetch(API + '/auth_register.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const json = await res.json();
+    el('suMsg').textContent = json.error ? 'Error: ' + json.error : 'Signup success. You can login now.';
+  });
+
+  // Login
+  el('loginBtn').addEventListener('click', async () => {
+    const body = { identifier: el('liIdentifier').value.trim(), password: el('liPassword').value };
+    el('liMsg').textContent = '';
+    const res = await fetch(API + '/auth_login.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const json = await res.json();
+    if (json.access_token) {
+      state.token = json.access_token; state.user = json.user; localStorage.setItem('token', state.token);
+      setAuthUI();
+    } else {
+      el('liMsg').textContent = 'Error: ' + (json.error || 'Login failed');
+    }
+  });
+
+  // Polls
+  const optionsArea = el('optionsArea');
+  function addOptionInput(text='') {
+    const i = document.createElement('input');
+    i.placeholder = 'Option text';
+    i.value = text;
+    optionsArea.appendChild(i);
+  }
+  el('addOptionBtn').addEventListener('click', () => addOptionInput());
+  addOptionInput(); addOptionInput();
+
+  el('createPollBtn').addEventListener('click', async () => {
+    const title = el('pollTitle').value.trim();
+    const description = el('pollDesc').value.trim();
+    const options = Array.from(optionsArea.querySelectorAll('input')).map(i => i.value.trim()).filter(Boolean);
+    const res = await fetch(API + '/polls_create.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + state.token },
+      body: JSON.stringify({ title, description, options })
+    });
+    const json = await res.json();
+    el('createMsg').textContent = json.error ? 'Error: ' + json.error : 'Poll created!';
+    if (!json.error) { optionsArea.innerHTML = ''; addOptionInput(); addOptionInput(); el('pollTitle').value=''; el('pollDesc').value=''; loadPolls(); }
+  });
+
+  async function loadPolls() {
+    const res = await fetch(API + '/polls_list.php?page_size=50', { headers: { 'Authorization': 'Bearer ' + state.token } });
+    const json = await res.json();
+    renderPolls(json.results || []);
+  }
+
+  const allPolls = el('allPolls');
+  function renderPolls(list) {
+    allPolls.innerHTML = '';
+    if (!list.length) { allPolls.innerHTML = '<p class="muted">No polls yet.</p>'; return; }
+    list.forEach(p => {
+      const div = document.createElement('div'); div.className = 'card';
+      div.innerHTML = `
+        <div style="display:flex; gap:8px; align-items:center;">
+          <strong>${p.title}</strong>
+          <span class="pill">${p.is_active==1?'Active':'Inactive'}</span>
+          <span class="muted" style="margin-left:auto">${new Date(p.created_at).toLocaleString()}</span>
+        </div>
+        <div class="muted">${p.description || ''}</div>
+        <ul>${(p.options||[]).sort((a,b)=>a.order_index-b.order_index).map(o=>`<li><button class="voteBtn" data-pid="${p.id}" data-oid="${o.id}">Vote: ${o.text}</button></li>`).join('')}</ul>
+        <button class="showResults" data-pid="${p.id}">Show results</button>
+      `;
+      allPolls.appendChild(div);
+    });
+    allPolls.querySelectorAll('.voteBtn').forEach(btn => btn.addEventListener('click', async (e) => {
+      const b = e.currentTarget; const pid = b.getAttribute('data-pid'); const oid = b.getAttribute('data-oid');
+      const res = await fetch(API + '/polls_vote.php?id=' + pid, { method:'POST', headers: { 'Content-Type':'application/json', 'Authorization': 'Bearer ' + state.token }, body: JSON.stringify({ option_id: Number(oid) }) });
+      const json = await res.json();
+      alert(json.error ? ('Error: ' + json.error) : 'Voted!');
+    }));
+    allPolls.querySelectorAll('.showResults').forEach(btn => btn.addEventListener('click', (e) => {
+      const pid = e.currentTarget.getAttribute('data-pid');
+      loadResults(pid);
+    }));
+  }
+
+  const results = el('results');
+  async function loadResults(pollId) {
+    results.innerHTML = '<p class="muted">Loading...</p>';
+    const res = await fetch(API + '/polls_results.php?id=' + pollId, { headers: { 'Authorization': 'Bearer ' + state.token } });
+    const json = await res.json();
+    if (json.error) { results.textContent = 'Error: ' + json.error; return; }
+    if (!json.results || !json.results.length) { results.innerHTML = '<p class="muted">No results.</p>'; return; }
+    const ul = document.createElement('ul');
+    json.results.forEach(r => {
+      const li = document.createElement('li');
+      li.textContent = r.text + ': ' + r.votes;
+      ul.appendChild(li);
+    });
+    results.innerHTML = '';
+    results.appendChild(ul);
+  }
+
+  setAuthUI();
+</script>
+</body>
+</html>
